@@ -47,7 +47,14 @@ class Net(nn.Module):
         self.lr = lr
         self.n_units = n_units
         self.physics_weight = physics_weight
-        self.activation = nn.Tanh()
+        
+        class Swish(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.beta = nn.Parameter(torch.tensor(1.0))
+            def forward(self, x):
+                return x * torch.sigmoid(self.beta * x)
+        self.activation = Swish()
 
         layers = [nn.Linear(input_dim, self.n_units), self.activation]
         for _ in range(n_layers - 2):
