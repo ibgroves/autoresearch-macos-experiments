@@ -39,7 +39,7 @@ class Net(nn.Module):
         n_units=40,
         n_layers=6,   # We make depth and width easily greppable
         loss_fn=nn.MSELoss(),
-        lr=1e-3,
+        lr=1e-4,
         physics_weight=0.1
     ) -> None:
         super().__init__()
