@@ -131,11 +131,9 @@ def fit():
     # The new strong baseline uses Sine activations
     model = Net(input_dim=1, output_dim=2).to(device)
     
-    # The baseline physics weight is 1.0
-    model.physics_weight = 1.0
-    
-    # We switch to LBFGS to accelerate convergence within the 5-minute budget
-    optimiser = optim.LBFGS(model.parameters(), 
+    # We switch between Adam (exploration) and LBFGS (exploitation)
+    adam_optimiser = optim.Adam(model.parameters(), lr=1e-3)
+    lbfgs_optimiser = optim.LBFGS(model.parameters(), 
                             lr=0.1, 
                             max_iter=20, 
                             max_eval=25, 
@@ -151,7 +149,7 @@ def fit():
     val_loss_f = float('inf')
 
     def closure():
-        optimiser.zero_grad()
+        lbfgs_optimiser.zero_grad()
         outputs = model(X_train_th)
         data_loss = model.loss_fn(uv_train_th, outputs)
         phys_loss = physics_loss(model, X_f, device=device)
@@ -166,8 +164,25 @@ def fit():
             
         return loss
 
+    # Phase 1: Adam for 1000 steps
+    for _ in range(1000):
+        adam_optimiser.zero_grad()
+        outputs = model(X_train_th)
+        data_loss = model.loss_fn(uv_train_th, outputs)
+        phys_loss = physics_loss(model, X_f, device=device)
+        loss = data_loss + model.physics_weight * phys_loss
+        loss.backward()
+        adam_optimiser.step()
+        
+        step[0] += 1
+        val_loss_f = loss.item()
+        if step[0] % 100 == 0:
+            total_time = time.time() - t_start
+            print(f"step {step[0]:05d} | Time {total_time:.1f}s | val_loss: {val_loss_f:e} | data_loss: {data_loss.item():e} | phys_loss: {phys_loss.item():e}")
+
+    # Phase 2: LBFGS until timeout
     while True:
-        loss_val = optimiser.step(closure)
+        loss_val = lbfgs_optimiser.step(closure)
         val_loss_f = loss_val.item()
 
         total_time = time.time() - t_start
