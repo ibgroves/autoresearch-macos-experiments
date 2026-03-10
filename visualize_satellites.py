@@ -24,9 +24,9 @@ class SatelliteRegressorDeeper(nn.Module):
         return self.net(combined).squeeze(-1)
 
 def get_semi_major_axis(n_rd): return (MU / ((n_rd * 2*np.pi / 86400)**2))**(1/3)
-def plot_ellipse(ax, a, e, c, al, lw, l=""):
+def plot_ellipse(ax, a, e, c, al, lw, label=""):
     t = np.linspace(0, 2*np.pi, 200); r = a * (1 - e**2) / (1 + e * np.cos(t))
-    ax.plot(r*np.cos(t)/1000, r*np.sin(t)/1000, color=c, alpha=al, linewidth=lw, label=l)
+    ax.plot(r*np.cos(t)/1000, r*np.sin(t)/1000, color=c, alpha=al, linewidth=lw, label=label)
 
 def visualize_with_id(exp_id):
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")

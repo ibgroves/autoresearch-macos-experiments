@@ -63,7 +63,7 @@ def fit():
     learning_rate = 5e-4
     
     model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim).to(device)
-    optimizer = optim.AdamW(model.parameters(), lr=learning_rate)
+    optimizer = optim.SGD(model.parameters(), lr=learning_rate, momentum=0.9)
     criterion = nn.MSELoss()
     
     # Training Loop
