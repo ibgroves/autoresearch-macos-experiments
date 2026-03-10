@@ -20,3 +20,8 @@ AGENTS.md
 dev/
 results.tsv
 analysis.py
+login.py
+data/
+plots/
+run.log
+results.tsv
