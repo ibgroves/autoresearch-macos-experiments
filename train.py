@@ -133,51 +133,51 @@ def fit():
     
     # The baseline physics weight is 1.0
     model.physics_weight = 1.0
-    optimiser = optim.Adam(model.parameters(), lr=1e-4)
+    
+    # We switch to LBFGS to accelerate convergence within the 5-minute budget
+    optimiser = optim.LBFGS(model.parameters(), 
+                            lr=0.1, 
+                            max_iter=20, 
+                            max_eval=25, 
+                            history_size=50, 
+                            tolerance_grad=1e-5, 
+                            tolerance_change=0.5 * 10**(-9), 
+                            line_search_fn="strong_wolfe")
 
     # Training loop
     model.train()
     t_start = time.time()
-    step = 0
+    step = [0]
     val_loss_f = float('inf')
 
-    while True:
-        t0 = time.time()
+    def closure():
         optimiser.zero_grad()
-
-        # Data loss on all points
         outputs = model(X_train_th)
         data_loss = model.loss_fn(uv_train_th, outputs)
-
-        # Physics loss on fixed grid
         phys_loss = physics_loss(model, X_f, device=device)
-
-        # Total loss
         loss = data_loss + model.physics_weight * phys_loss
-
         loss.backward()
-        optimiser.step()
-
-        # Check total time spent
-        t1 = time.time()
-        dt = t1 - t0
-        total_time = t1 - t_start
-
-        if step % 100 == 0:
-            # We treat the total loss as our validation metric
-            val_loss_f = loss.item()
-            print(f"step {step:05d} | Time {total_time:.1f}s | val_loss: {val_loss_f:e} | data_loss: {data_loss.item():e} | phys_loss: {phys_loss.item():e}")
-
-        step += 1
         
-        # Stop condition
+        step[0] += 1
+        t1 = time.time()
+        
+        if step[0] % 100 == 0:
+            print(f"step {step[0]:05d} | Time {t1 - t_start:.1f}s | val_loss: {loss.item():e} | data_loss: {data_loss.item():e} | phys_loss: {phys_loss.item():e}")
+            
+        return loss
+
+    while True:
+        loss_val = optimiser.step(closure)
+        val_loss_f = loss_val.item()
+
+        total_time = time.time() - t_start
         if total_time > TIME_BUDGET:
             break
 
     print("---")
     print(f"val_loss:         {val_loss_f:.6f}")
-    print(f"training_seconds: {total_time:.1f}")
-    print(f"num_steps:        {step}")
+    print(f"training_seconds: {time.time() - t_start:.1f}")
+    print(f"num_steps:        {step[0]}")
 
 if __name__ == "__main__":
     fit()
