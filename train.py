@@ -36,7 +36,7 @@ class Net(nn.Module):
         self,
         input_dim,
         output_dim,
-        n_units=40,
+        n_units=20,
         n_layers=6,   # We make depth and width easily greppable
         loss_fn=nn.MSELoss(),
         lr=1e-4,
