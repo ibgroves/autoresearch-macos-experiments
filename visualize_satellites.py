@@ -11,12 +11,13 @@ MU = 3.986004418e14
 R_EARTH = 6378137.0
 
 class SatelliteRegressorDeeper(nn.Module):
-    def __init__(self, num_sats, emb_dim=16, hidden_dim=64, num_linear_layers=2):
+    def __init__(self, num_sats, emb_dim=16, hidden_dim=64, num_linear_layers=2, activation='relu'):
         super().__init__()
         self.emb = nn.Embedding(num_sats, emb_dim)
         layers, in_dim = [], emb_dim + 1
+        act = nn.SiLU() if activation == 'silu' else nn.ReLU()
         for _ in range(num_linear_layers - 1):
-            layers.extend([nn.Linear(in_dim, hidden_dim), nn.ReLU()]); in_dim = hidden_dim
+            layers.extend([nn.Linear(in_dim, hidden_dim), act]); in_dim = hidden_dim
         layers.append(nn.Linear(in_dim, 1))
         self.net = nn.Sequential(*layers)
     def forward(self, x):
@@ -34,20 +35,40 @@ def visualize_with_id(exp_id):
     with open('data/satellite_orbits.json', 'r') as f: raw_data = json.load(f)
     data_pt = torch.load("data/satellite_data.pt", weights_only=False)
     id_to_name, min_date, date_range = data_pt['id_to_name'], data_pt['min_date'], data_pt['date_range']
+    
+    # Handle both old (min_ecc/range) and new (mean/std) normalization
+    mean_ecc = data_pt.get('mean_ecc', 0.0)
+    std_ecc = data_pt.get('std_ecc', 1.0)
+    min_ecc = data_pt.get('min_ecc', mean_ecc)
+    ecc_range = data_pt.get('ecc_range', std_ecc)
+    
+    is_standardized = 'mean_ecc' in data_pt
+    norm_name = "Standardized" if is_standardized else "Normalized"
+
     num_sats = len(id_to_name); sd = torch.load("data/satellite_model.pt", weights_only=True)
     emb_dim = sd['emb.weight'].shape[1]; keys = sorted([k for k in sd.keys() if 'net' in k and 'weight' in k])
     num_layers, hidden_dim = len(keys), sd[keys[0]].shape[0]
-    model = SatelliteRegressorDeeper(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim, num_linear_layers=num_layers).to(device)
+    
+    activation = 'relu'
+    if os.path.exists('train.py'):
+        with open('train.py', 'r') as f:
+            if 'nn.SiLU()' in f.read(): activation = 'silu'
+            
+    model = SatelliteRegressorDeeper(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim, num_linear_layers=num_layers, activation=activation).to(device)
     model.load_state_dict(sd); model.eval()
-    n_cols, axes_orb, axes_time = 3, [], []
+    n_cols = 3
     n_rows = (num_sats + n_cols - 1) // n_cols
     plt.style.use('dark_background')
     fig_o, axes_o = plt.subplots(n_rows, n_cols, figsize=(15, 5*n_rows))
     fig_t, axes_t = plt.subplots(n_rows, n_cols, figsize=(15, 5*n_rows))
     axes_o = axes_o.flatten(); axes_t = axes_t.flatten()
+    
+    physical_errors = []
+    
     for i in range(num_sats):
         sat_name = id_to_name[i]; sat_s = [s for s in raw_data if s['SATNAME'] == sat_name]
-        ax_o, ax_t = axes_o[i], axes_t[i]; ax_o.add_artist(plt.Circle((0,0), R_EARTH/1000, color='royalblue', alpha=0.5))
+        ax_o, ax_t = axes_o[i], axes_t[i]
+        ax_o.add_artist(plt.Circle((0,0), R_EARTH/1000, color='royalblue', alpha=0.5))
         gts_e, gts_dates, gts_a = [], [], []
         for s in sat_s:
             a, e, dt = get_semi_major_axis(s['MEAN_MOTION']), s['ECCENTRICITY'], datetime.fromisoformat(s['EPOCH'])
@@ -56,15 +77,37 @@ def visualize_with_id(exp_id):
         sorted_dates, sorted_gts_e = [gts_dates[idx] for idx in sort_idx], [gts_e[idx] for idx in sort_idx]
         norm_dates = [(d.timestamp() - min_date) / date_range for d in sorted_dates]
         inp = torch.tensor([[i, nd] for nd in norm_dates], device=device, dtype=torch.float32)
-        with torch.no_grad(): preds_e = model(inp).cpu().numpy()
-        ax_t.plot(sorted_dates, sorted_gts_e, 'o-', color='lime', markersize=4, alpha=0.6, label='GT')
-        ax_t.plot(sorted_dates, preds_e, 'X-', color='red', markersize=6, alpha=0.9, label='Pred')
-        ax_t.set_title(sat_name); ax_t.tick_params(axis='x', rotation=45); plot_ellipse(ax_o, gts_a[-1], preds_e[-1], 'red', 0.8, 2, label='Pred')
+        with torch.no_grad(): 
+            preds_norm = model(inp).cpu().numpy()
+            if is_standardized:
+                preds_e = (preds_norm * std_ecc) + mean_ecc
+            else:
+                preds_e = (preds_norm * ecc_range) + min_ecc
+        
+        physical_errors.extend((preds_e - sorted_gts_e)**2)
+        
+        if is_standardized:
+            sorted_gts_plot = (np.array(sorted_gts_e) - mean_ecc) / std_ecc
+            y_label = "Standardized Eccentricity"
+        else:
+            sorted_gts_plot = (np.array(sorted_gts_e) - min_ecc) / ecc_range
+            y_label = "Normalized Eccentricity"
+        
+        ax_t.plot(sorted_dates, sorted_gts_plot, 'o-', color='lime', markersize=4, alpha=0.6, label='GT (Norm)')
+        ax_t.plot(sorted_dates, preds_norm, 'X-', color='red', markersize=6, alpha=0.9, label='Pred (Norm)')
+        ax_t.set_title(sat_name); ax_t.tick_params(axis='x', rotation=45)
+        ax_t.set_ylabel(y_label)
+        
+        plot_ellipse(ax_o, gts_a[-1], preds_e[-1], 'red', 0.8, 2, label='Pred')
         ax_o.set_title(sat_name); ax_o.set_aspect('equal')
         max_r = max([a*(1+e) for a, e in zip(gts_a, gts_e)])/1000*1.1
         ax_o.set_xlim(-max_r, max_r); ax_o.set_ylim(-max_r, max_r); ax_o.axis('off')
-    fig_o.suptitle(f'Orbits [{exp_id}]', fontsize=20); fig_o.tight_layout(rect=[0,0.03,1,0.95]); fig_o.savefig(f'plots/orbits_{exp_id}.png', dpi=150)
-    fig_t.suptitle(f'Eccentricity [{exp_id}]', fontsize=20); fig_t.tight_layout(rect=[0,0.03,1,0.95]); fig_t.savefig(f'plots/time_{exp_id}.png', dpi=150)
+
+    avg_physical_mse = np.mean(physical_errors)
+    print(f"Average Physical MSE: {avg_physical_mse:.9f}")
+
+    fig_o.suptitle(f'Orbits (Physical) [{exp_id}] (Phys MSE: {avg_physical_mse:.9f})', fontsize=20); fig_o.tight_layout(rect=[0,0.03,1,0.95]); fig_o.savefig(f'plots/orbits_{exp_id}.png', dpi=150)
+    fig_t.suptitle(f'{norm_name} Eccentricity Over Time [{exp_id}]', fontsize=20); fig_t.tight_layout(rect=[0,0.03,1,0.95]); fig_t.savefig(f'plots/time_{exp_id}.png', dpi=150)
     print(f"Plots saved with ID {exp_id}")
 
 if __name__ == "__main__":
