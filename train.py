@@ -60,7 +60,7 @@ def fit():
     # Model (parameters that the agent can optimize)
     emb_dim = 16
     hidden_dim = 64
-    learning_rate = 1e-3
+    learning_rate = 5e-4
     
     model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim).to(device)
     optimizer = optim.AdamW(model.parameters(), lr=learning_rate)
@@ -92,7 +92,7 @@ def fit():
                 val_loss_final = val_loss.item()
                 
             total_time = time.time() - t_start
-            print(f"step {step:05d} | Time {total_time:.1f}s | loss: {loss.item():.6f} | val_loss: {val_loss.item():.6f}")
+            print(f"step {step:05d} | Time {total_time:.1f}s | loss: {loss.item():.9f} | val_loss: {val_loss.item():.9f}")
             
             if total_time > TIME_BUDGET:
                 break
@@ -102,7 +102,7 @@ def fit():
     print(f"Model saved to data/satellite_model.pt")
                 
     print("---")
-    print(f"val_loss:         {val_loss_final:.6f}")
+    print(f"val_loss:         {val_loss_final:.9f}")
     print(f"training_seconds: {time.time() - t_start:.1f}")
     print(f"num_steps:        {step}")
 
