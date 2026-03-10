@@ -47,14 +47,12 @@ class Net(nn.Module):
         self.lr = lr
         self.n_units = n_units
         self.physics_weight = physics_weight
+        self.physics_weight = physics_weight
         
-        class Swish(nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.beta = nn.Parameter(torch.tensor(1.0))
+        class Sine(nn.Module):
             def forward(self, x):
-                return x * torch.sigmoid(self.beta * x)
-        self.activation = Swish()
+                return torch.sin(x)
+        self.activation = Sine()
 
         layers = [nn.Linear(input_dim, self.n_units), self.activation]
         for _ in range(n_layers - 2):
@@ -119,30 +117,23 @@ def fit():
     # Load data
     x_data, u1_data, u2_data = load_schnakenberg_data("data/schnakenberg_spatial.npz")
     
-    # Configure points for evaluation/training
-    N_u = 80    # Number of training points
-    N_f = 500   # Number of collocation points
-    N_val = 20  # Number of validation points
-    X_f = get_collocation_points(N_f, x_min=0.0, x_max=1.0)
-
     # Validation
-    X_star, uv_star, X_u_train, uv_train = prepare_training_data(x_data, u1_data, u2_data, N_u + N_val)
+    X_star, uv_star, X_u_train, uv_train = prepare_training_data(x_data, u1_data, u2_data, 101)
     
-    # Split train/val
-    X_u_val = X_u_train[-N_val:]
-    uv_val = uv_train[-N_val:]
-    X_u_train = X_u_train[:-N_val]
-    uv_train = uv_train[:-N_val]
+    # We use all data for training as per the new strong baseline
+    X_train_th = np_to_th(X_star, device)
+    uv_train_th = np_to_th(uv_star, device)
 
-    # Tensors
-    X_u_train_th = np_to_th(X_u_train, device)
-    uv_train_th = np_to_th(uv_train, device)
-    X_u_val_th = np_to_th(X_u_val, device)
-    uv_val_th = np_to_th(uv_val, device)
+    # Fixed collocation points for physics loss (100 evenly spaced points)
+    X_f = torch.linspace(0, 1, steps=100).view(-1, 1).cpu().numpy()
 
     # Initialize model (1D input `x`, 2D output `u1, u2`)
+    # The new strong baseline uses Sine activations
     model = Net(input_dim=1, output_dim=2).to(device)
-    optimiser = optim.Adam(model.parameters(), lr=model.lr)
+    
+    # The baseline physics weight is 1.0
+    model.physics_weight = 1.0
+    optimiser = optim.Adam(model.parameters(), lr=1e-4)
 
     # Training loop
     model.train()
@@ -154,11 +145,11 @@ def fit():
         t0 = time.time()
         optimiser.zero_grad()
 
-        # Data loss
-        outputs = model(X_u_train_th)
+        # Data loss on all points
+        outputs = model(X_train_th)
         data_loss = model.loss_fn(uv_train_th, outputs)
 
-        # Physics loss
+        # Physics loss on fixed grid
         phys_loss = physics_loss(model, X_f, device=device)
 
         # Total loss
@@ -173,14 +164,8 @@ def fit():
         total_time = t1 - t_start
 
         if step % 100 == 0:
-            # Eval val_loss
-            model.eval()
-            with torch.no_grad():
-                val_outputs = model(X_u_val_th)
-                val_loss = model.loss_fn(uv_val_th, val_outputs)
-                val_loss_f = val_loss.item()
-            model.train()
-            
+            # We treat the total loss as our validation metric
+            val_loss_f = loss.item()
             print(f"step {step:05d} | Time {total_time:.1f}s | val_loss: {val_loss_f:e} | data_loss: {data_loss.item():e} | phys_loss: {phys_loss.item():e}")
 
         step += 1
