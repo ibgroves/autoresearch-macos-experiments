@@ -29,17 +29,19 @@ def prepare_data():
     print(f"Found {len(names)} unique satellites.")
 
     eccs = np.array([sample['ECCENTRICITY'] for sample in data])
-    mean_ecc = np.mean(eccs)
-    std_ecc = np.std(eccs)
-    if std_ecc == 0: std_ecc = 1.0
+    # Log-transform to handle scale differences (use small epsilon if zero exists)
+    log_eccs = np.log(np.maximum(eccs, 1e-10))
+    mean_log_ecc = np.mean(log_eccs)
+    std_log_ecc = np.std(log_eccs)
+    if std_log_ecc == 0: std_log_ecc = 1.0
 
     X, y = [], []
     for i, sample in enumerate(data):
         name_id = name_to_id[sample['SATNAME']]
         norm_date = (dates[i] - min_date) / date_range
         X.append([name_id, norm_date])
-        # Standardize eccentricity
-        y.append((sample['ECCENTRICITY'] - mean_ecc) / std_ecc)
+        # Log-Standardize eccentricity
+        y.append((np.log(max(sample['ECCENTRICITY'], 1e-10)) - mean_log_ecc) / std_log_ecc)
         
     X = torch.tensor(X, dtype=torch.float32)
     y = torch.tensor(y, dtype=torch.float32)
@@ -55,11 +57,11 @@ def prepare_data():
         'id_to_name': {v: k for k, v in name_to_id.items()},
         'min_date': min_date,
         'date_range': date_range,
-        'mean_ecc': mean_ecc,
-        'std_ecc': std_ecc
+        'mean_log_ecc': mean_log_ecc,
+        'std_log_ecc': std_log_ecc
     }, 'data/satellite_data.pt')
     
-    print(f"Saved {len(X_train)} training and {len(X_val)} validation samples. Mean: {mean_ecc:.6f}, Std: {std_ecc:.6f}")
+    print(f"Saved {len(X_train)} training and {len(X_val)} samples. Mean Log Ecc: {mean_log_ecc:.6f}, Std: {std_log_ecc:.6f}")
 
 if __name__ == "__main__":
     prepare_data()

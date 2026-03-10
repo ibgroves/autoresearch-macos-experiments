@@ -36,14 +36,10 @@ def visualize_with_id(exp_id):
     data_pt = torch.load("data/satellite_data.pt", weights_only=False)
     id_to_name, min_date, date_range = data_pt['id_to_name'], data_pt['min_date'], data_pt['date_range']
     
-    # Handle both old (min_ecc/range) and new (mean/std) normalization
-    mean_ecc = data_pt.get('mean_ecc', 0.0)
-    std_ecc = data_pt.get('std_ecc', 1.0)
-    min_ecc = data_pt.get('min_ecc', mean_ecc)
-    ecc_range = data_pt.get('ecc_range', std_ecc)
-    
-    is_standardized = 'mean_ecc' in data_pt
-    norm_name = "Standardized" if is_standardized else "Normalized"
+    # Handle Standardization types
+    is_log = 'mean_log_ecc' in data_pt
+    is_std = 'mean_ecc' in data_pt
+    norm_name = "Log-Standardized" if is_log else ("Standardized" if is_std else "Normalized")
 
     num_sats = len(id_to_name); sd = torch.load("data/satellite_model.pt", weights_only=True)
     emb_dim = sd['emb.weight'].shape[1]; keys = sorted([k for k in sd.keys() if 'net' in k and 'weight' in k])
@@ -79,22 +75,27 @@ def visualize_with_id(exp_id):
         inp = torch.tensor([[i, nd] for nd in norm_dates], device=device, dtype=torch.float32)
         with torch.no_grad(): 
             preds_norm = model(inp).cpu().numpy()
-            if is_standardized:
-                preds_e = (preds_norm * std_ecc) + mean_ecc
+            if is_log:
+                preds_e = np.exp(preds_norm * data_pt['std_log_ecc'] + data_pt['mean_log_ecc'])
+            elif is_std:
+                preds_e = (preds_norm * data_pt['std_ecc']) + data_pt['mean_ecc']
             else:
-                preds_e = (preds_norm * ecc_range) + min_ecc
+                preds_e = (preds_norm * data_pt.get('ecc_range', 1.0)) + data_pt.get('min_ecc', 0.0)
         
         physical_errors.extend((preds_e - sorted_gts_e)**2)
         
-        if is_standardized:
-            sorted_gts_plot = (np.array(sorted_gts_e) - mean_ecc) / std_ecc
-            y_label = "Standardized Eccentricity"
+        if is_log:
+            sorted_gts_plot = (np.log(np.maximum(sorted_gts_e, 1e-10)) - data_pt['mean_log_ecc']) / data_pt['std_log_ecc']
+            y_label = "Log-Std Ecc"
+        elif is_std:
+            sorted_gts_plot = (np.array(sorted_gts_e) - data_pt['mean_ecc']) / data_pt['std_ecc']
+            y_label = "Std Ecc"
         else:
-            sorted_gts_plot = (np.array(sorted_gts_e) - min_ecc) / ecc_range
-            y_label = "Normalized Eccentricity"
+            sorted_gts_plot = (np.array(sorted_gts_e) - data_pt.get('min_ecc', 0.0)) / data_pt.get('ecc_range', 1.0)
+            y_label = "Norm Ecc"
         
-        ax_t.plot(sorted_dates, sorted_gts_plot, 'o-', color='lime', markersize=4, alpha=0.6, label='GT (Norm)')
-        ax_t.plot(sorted_dates, preds_norm, 'X-', color='red', markersize=6, alpha=0.9, label='Pred (Norm)')
+        ax_t.plot(sorted_dates, sorted_gts_plot, 'o-', color='lime', markersize=4, alpha=0.6, label='GT (Scale)')
+        ax_t.plot(sorted_dates, preds_norm, 'X-', color='red', markersize=6, alpha=0.9, label='Pred (Scale)')
         ax_t.set_title(sat_name); ax_t.tick_params(axis='x', rotation=45)
         ax_t.set_ylabel(y_label)
         
