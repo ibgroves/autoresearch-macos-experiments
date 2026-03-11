@@ -59,7 +59,7 @@ def fit():
     
     # Model (parameters that the agent can optimize)
     emb_dim = 16
-    hidden_dim = 64
+    hidden_dim = 80
     learning_rate = 1e-4
     
     model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim).to(device)
