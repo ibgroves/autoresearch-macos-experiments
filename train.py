@@ -105,19 +105,19 @@ def fit():
                 val_loss_final = val_loss.item()
                 
             total_time = time.time() - t_start
-            print(f"step {step:05d} | Time {total_time:.1f}s | loss: {loss.item():.9f} | val_loss: {val_loss.item():.9f}")
+            print(f"step {step:05d} | Time {total_time:.1f}s | loss: {loss.item():.9f} | val_loss: {val_loss.item():.9f}", flush=True)
             
             if total_time > TIME_BUDGET:
                 break
                 
     # Save model weights
     torch.save(model.state_dict(), "data/satellite_model.pt")
-    print(f"Model saved to data/satellite_model.pt")
+    print(f"Model saved to data/satellite_model.pt", flush=True)
                 
-    print("---")
-    print(f"val_loss:         {val_loss_final:.9f}")
-    print(f"training_seconds: {time.time() - t_start:.1f}")
-    print(f"num_steps:        {step}")
+    print("---", flush=True)
+    print(f"val_loss:         {val_loss_final:.9f}", flush=True)
+    print(f"training_seconds: {time.time() - t_start:.1f}", flush=True)
+    print(f"num_steps:        {step}", flush=True)
 
 if __name__ == "__main__":
     fit()
