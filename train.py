@@ -22,9 +22,9 @@ class SatelliteRegressor(nn.Module):
         super().__init__()
         # Embedding layer for categorical satellite names
         self.emb = nn.Embedding(num_sats, emb_dim)
-        # MLP takes emb_dim + 5 (1 raw time + 2 frequencies * {sin, cos})
+        # MLP takes emb_dim + 9 (1 raw time + 4 frequencies * {sin, cos})
         self.net = nn.Sequential(
-            nn.Linear(emb_dim + 5, hidden_dim),
+            nn.Linear(emb_dim + 9, hidden_dim),
             nn.ReLU(),
             nn.Linear(hidden_dim, hidden_dim),
             nn.ReLU(),
@@ -36,13 +36,17 @@ class SatelliteRegressor(nn.Module):
         name_ids = x[:, 0].long()
         t = x[:, 1].unsqueeze(-1)
         
-        # Sinusoidal encoding to capture periodic temporal patterns
+        # Sinusoidal encoding (Fourier Features)
         t_enc = torch.cat([
             t,
             torch.sin(1.0 * 2 * 3.14159 * t),
             torch.cos(1.0 * 2 * 3.14159 * t),
             torch.sin(2.0 * 2 * 3.14159 * t),
             torch.cos(2.0 * 2 * 3.14159 * t),
+            torch.sin(4.0 * 2 * 3.14159 * t),
+            torch.cos(4.0 * 2 * 3.14159 * t),
+            torch.sin(8.0 * 2 * 3.14159 * t),
+            torch.cos(8.0 * 2 * 3.14159 * t),
         ], dim=-1)
         
         e = self.emb(name_ids)

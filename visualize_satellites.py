@@ -14,8 +14,8 @@ class SatelliteRegressor(nn.Module):
     def __init__(self, num_sats, emb_dim=16, hidden_dim=64, num_linear_layers=2, activation='relu'):
         super().__init__()
         self.emb = nn.Embedding(num_sats, emb_dim)
-        # 1 (raw) + 2 frequencies * 2 (sin/cos) = 5
-        layers, in_dim = [], emb_dim + 5
+        # 1 (raw) + 4 frequencies * 2 (sin/cos) = 9
+        layers, in_dim = [], emb_dim + 9
         act = nn.SiLU() if activation == 'silu' else nn.ReLU()
         for _ in range(num_linear_layers - 1):
             layers.extend([nn.Linear(in_dim, hidden_dim), act]); in_dim = hidden_dim
@@ -26,13 +26,17 @@ class SatelliteRegressor(nn.Module):
         name_ids = x[:, 0].long()
         t = x[:, 1].unsqueeze(-1)
         
-        # Sinusoidal encoding (matching train.py)
+        # Sinusoidal encoding (Fourier Features)
         t_enc = torch.cat([
             t,
             torch.sin(1.0 * 2 * 3.14159 * t),
             torch.cos(1.0 * 2 * 3.14159 * t),
             torch.sin(2.0 * 2 * 3.14159 * t),
             torch.cos(2.0 * 2 * 3.14159 * t),
+            torch.sin(4.0 * 2 * 3.14159 * t),
+            torch.cos(4.0 * 2 * 3.14159 * t),
+            torch.sin(8.0 * 2 * 3.14159 * t),
+            torch.cos(8.0 * 2 * 3.14159 * t),
         ], dim=-1)
         
         e = self.emb(name_ids)
