@@ -10,7 +10,7 @@ from datetime import datetime
 MU = 3.986004418e14
 R_EARTH = 6378137.0
 
-class SatelliteRegressorDeeper(nn.Module):
+class SatelliteRegressor(nn.Module):
     def __init__(self, num_sats, emb_dim=16, hidden_dim=64, num_linear_layers=2, activation='relu'):
         super().__init__()
         self.emb = nn.Embedding(num_sats, emb_dim)
@@ -37,9 +37,15 @@ def visualize_with_id(exp_id):
     id_to_name, min_date, date_range = data_pt['id_to_name'], data_pt['min_date'], data_pt['date_range']
     
     # Handle Standardization types
+    is_per_sat = 'sat_stats' in data_pt
+    is_per_sat_minmax = is_per_sat and 'range' in next(iter(data_pt['sat_stats'].values()))
     is_log = 'mean_log_ecc' in data_pt
     is_std = 'mean_ecc' in data_pt
-    norm_name = "Log-Standardized" if is_log else ("Standardized" if is_std else "Normalized")
+    
+    if is_per_sat:
+        norm_name = "Per-Sat Min-Max" if is_per_sat_minmax else "Per-Sat Log-Std"
+    else:
+        norm_name = "Log-Standardized" if is_log else ("Standardized" if is_std else "Normalized")
 
     num_sats = len(id_to_name); sd = torch.load("data/satellite_model.pt", weights_only=True)
     emb_dim = sd['emb.weight'].shape[1]; keys = sorted([k for k in sd.keys() if 'net' in k and 'weight' in k])
@@ -50,7 +56,7 @@ def visualize_with_id(exp_id):
         with open('train.py', 'r') as f:
             if 'nn.SiLU()' in f.read(): activation = 'silu'
             
-    model = SatelliteRegressorDeeper(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim, num_linear_layers=num_layers, activation=activation).to(device)
+    model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim, num_linear_layers=num_layers, activation=activation).to(device)
     model.load_state_dict(sd); model.eval()
     n_cols = 3
     n_rows = (num_sats + n_cols - 1) // n_cols
@@ -75,7 +81,16 @@ def visualize_with_id(exp_id):
         inp = torch.tensor([[i, nd] for nd in norm_dates], device=device, dtype=torch.float32)
         with torch.no_grad(): 
             preds_norm = model(inp).cpu().numpy()
-            if is_log:
+            if is_per_sat:
+                if is_per_sat_minmax:
+                    s_min = data_pt['sat_stats'][sat_name]['min']
+                    s_range = data_pt['sat_stats'][sat_name]['range']
+                    preds_e = preds_norm * s_range + s_min
+                else:
+                    s_mean = data_pt['sat_stats'][sat_name]['mean']
+                    s_std = data_pt['sat_stats'][sat_name]['std']
+                    preds_e = np.exp(preds_norm * s_std + s_mean)
+            elif is_log:
                 preds_e = np.exp(preds_norm * data_pt['std_log_ecc'] + data_pt['mean_log_ecc'])
             elif is_std:
                 preds_e = (preds_norm * data_pt['std_ecc']) + data_pt['mean_ecc']
@@ -84,7 +99,18 @@ def visualize_with_id(exp_id):
         
         physical_errors.extend((preds_e - sorted_gts_e)**2)
         
-        if is_log:
+        if is_per_sat:
+            if is_per_sat_minmax:
+                s_min = data_pt['sat_stats'][sat_name]['min']
+                s_range = data_pt['sat_stats'][sat_name]['range']
+                sorted_gts_plot = (np.array(sorted_gts_e) - s_min) / s_range
+                y_label = "Per-Sat Min-Max Ecc"
+            else:
+                s_mean = data_pt['sat_stats'][sat_name]['mean']
+                s_std = data_pt['sat_stats'][sat_name]['std']
+                sorted_gts_plot = (np.log(np.maximum(sorted_gts_e, 1e-10)) - s_mean) / s_std
+                y_label = "Per-Sat Log-Std Ecc"
+        elif is_log:
             sorted_gts_plot = (np.log(np.maximum(sorted_gts_e, 1e-10)) - data_pt['mean_log_ecc']) / data_pt['std_log_ecc']
             y_label = "Log-Std Ecc"
         elif is_std:
