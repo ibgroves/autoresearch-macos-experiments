@@ -1,0 +1,51 @@
+commit	val_loss	memory_gb	status	plot_id	description	cot
+cd3d3a8	0.000000631	0.0	keep	-	baseline	
+ef108d1	0.000009633	0.0	discard	-	Increase hidden_dim to 128 because current capacity might be low. Result: worse than baseline.	
+923db22	0.000010	0.0	discard	-	Switch activation to SiLU for improved expressivity.	
+f979711	0.000000069	0.0	discard	-	Reduce LR to 5e-4 with higher precision logging.	
+ca63c31	0.000000579	0.0	discard	-	Add a 3rd hidden layer. Result: worse than Experiment 3.	
+fb6738b	0.000009637	0.0	discard	-	Increase embed_dim to 32. Result: worse than baseline.	
+00bf81c	0.000005794	0.0	discard	-	Switch to RMSprop to see if it handles the surface better than AdamW.	
+dd0caea	0.000009857	0.0	discard	-	Switch activation to ELU to see if it improves gradients.	
+1c1517e	0.000000654	0.0	discard	-	Increase weight_decay to 0.1 for better regularization.	
+c419f5d	0.000009542	0.0	discard	-	Switch activation to GELU to see if it improves the regression surface.	
+f23fcca	0.000000057	0.0	keep	-	Reduce hidden_dim to 32. Result: worse than Experiment 3.	
+4c72064	0.000000629	0.0	discard	-	Add ReduceLROnPlateau scheduler (patience=5000, factor=0.5) to Exp 10 baseline.	
+b7ad2ea	0.000020489	0.0	discard	-	Switch to SGD with momentum 0.9. Result: worse than AdamW.	
+dfa7900	0.000021909	0.0	discard	-	Reduce LR to 1e-4 to see if we can squeeze out more precision.	
+981016c	0.000014260	0.0	discard	-	Reduce emb_dim to 4 to see if extreme compression helps.	
+be27557	0.000019901	0.0	keep	-	Baseline with Normalized Eccentricity (min-max).	
+8d0db63	0.000028025	0.0	discard	-	Increase hidden_dim to 64 on normalized baseline.	
+47c6cbb	0.000028929	0.0	discard	-	Reduce hidden_dim to 16 on normalized baseline.	
+35a1a1d	0.000026700	0.0	discard	-	Increase LR to 1e-3 on normalized baseline.	
+703ab59	0.000027307	0.0	discard	-	Reduce LR to 1e-5 on normalized baseline.	
+07bc096	0.000026882	0.0	discard	-	Switch to SiLU on normalized baseline.	
+8f32b76	0.000025734	0.0	discard	-	Add 3rd hidden layer on normalized baseline.	
+957c20e	0.000000091	0.0	discard	-	Baseline with Normalized Eccentricity (min-max) and AdamW.	
+027590a	0.000002226	0.0	discard	-	Baseline with Standardized Eccentricity (mean-std).	
+44c49b7	0.000000417	0.0	discard	-	Increase hidden_dim to 64 on standardized baseline.	
+2dc0224	0.000085594	0.0	discard	-	Switch to SiLU activation on Exp 24 architecture (std targets).	
+90da1e6	0.000000538	0.0	discard	-	Reduce LR to 1e-4 on Exp 24 architecture (std targets).	
+23b14ed	0.000037583	0.0	discard	-	Baseline with Log-Standardized Eccentricity.	
+be32f9d	0.000040781	0.0	discard	-	Deeper/Wider (128, 4 layers) on log-std targets.	
+934936c	0.163932502	0.0	keep	baseline_std	New baseline with 200 samples/sat and per-satellite standardization.	
+7ee2f2b	0.290401161	0.0	discard	-	Increase hidden_dim to 128. Result: worse than baseline.	
+95f7f87	0.197076246	0.0	discard	-	Decrease hidden_dim to 32. Result: worse than baseline.	
+dadf74f	0.348610640	0.0	discard	-	Switch activation to GELU. Result: worse than baseline.	
+fbbc39e	0.196471557	0.0	discard	-	Add CosineAnnealingLR scheduler. Result: worse than baseline.	
+f71f081	0.353190571	0.0	discard	-	Increase learning rate to 5e-4. Result: worse than baseline.	
+b347eea	0.166148946	0.0	discard	exp6_3layers	Deeper architecture (3 hidden layers).	Added a 3rd hidden layer to increase expressivity, hypothesizing it might better capture per-satellite dynamics with the new scaling. Result: slightly worse than baseline.
+345b855	0.152860567	0.0	keep	exp7_dim80	Increase hidden_dim to 80.	Large changes to hidden_dim (128 and 32) resulted in much worse performance. Hypothesized that a smaller increase to 80 would provide useful capacity without destabilizing optimization. Result: 6.7% improvement over baseline.
+d2063be	0.170362800	0.0	discard	exp8_lr8e5	Reduce learning rate to 8e-5.	The val_loss trajectory in Exp 7 showed oscillation at the end. Hypothesized that decreasing the learning rate would lead to a smoother approach to the minimum. Result: worse than Exp 7, suggesting 1e-4 is better for the 5-minute budget.
+378914d	0.181563064	0.0	discard	exp9_emb24	Increase emb_dim to 24.	The current emb_dim is 16 for 9 satellites. Hypothesized that increasing it to 24 would provide a better input representation for the MLP to capture unique per-satellite dynamics. Result: worse than Exp 7 best, suggesting 16 is sufficient or 24 makes optimization slightly noisier.
+984eb6e	0.189574063	0.0	discard	exp10_leakyrelu	Use Leaky ReLU activation.	ReLU can suffer from dead neurons. Hypothesized that switching to LeakyReLU would ensure consistent gradients for negative inputs, potentially allowing for a more refined convergence. Result: worse than ReLU on the current 5-minute budget.
+345b855	0.012569361	0.0	keep	minmax_baseline	New baseline with per-satellite Min-Max scaling.	Previous per-satellite standard scaling on log-e was effective but the user suggested min-max on raw eccentricity to help the model learn the "relative" scale for each satellite. Result: much lower val_loss (0.012) and highly accurate physical predictions (MSE 1.8e-7).
+c3a7a85	0.018506778	0.0	discard	exp11_3layers	Add 3rd hidden layer (min-max data).	Previous experiments with deeper models on standardized data failed. Hypothesized that with the simpler [0, 1] target space, the extra capacity might be better leveraged. Result: worse than 2-layer baseline, suggesting 2 layers are sufficient or 3 layers are harder to optimize in 5 mins.
+bde2e62	0.037896682	0.0	discard	exp12_silu	Use SiLU activation (min-max data).	SiLU often provides smoother gradients than ReLU. Hypothesized that this would help when predicting normalized orbit values. Result: significantly worse val_loss and very high physical MSE, suggesting SiLU is less stable or slower here.
+e87ddb8	0.018819110	0.0	discard	exp13_lr2e4	Increase learning rate to 2e-4 (min-max data).	With normalized targets in [0, 1], hypothesized that a faster learning rate could accelerate convergence within the 5-minute budget. Result: loss oscillated and finished higher (0.018) than the 1e-4 baseline, with high physical error.
+3b9f01d	0.012440474	0.0	discard	exp14_wd01	Add weight decay 0.01 (min-max data).	Hypothesized that L2 regularization would help focus on the most important features and improve generalization. Result: marginal improvement in val_loss but a massive regression in Physical MSE (1.8e-7 -> 0.3), suggesting unstable un-scaling behavior.
+777ad10	0.016283588	0.0	discard	exp15_dropout01	Add 0.1 Dropout (min-max data).	Hypothesized that dropout would provide more robust regularization than weight decay, improving generalization to unseen dates. Result: higher val_loss than baseline, suggesting dropout might be too aggressive for this dataset size or requires more training time.
+c5958a2	0.013208034	0.0	discard	exp16_dim96	Increase hidden_dim to 96 (min-max data).	Hypothesized that a slightly wider network would better capture the unique orbital dynamics of each satellite in the normalized space. Result: slightly worse val_loss than the 80-dim baseline, with high physical MSE, suggesting 80 is near the optimal width for this budget.
+4d45415	0.013944861	0.0	discard	exp17_emb8	Decrease emb_dim to 8 (min-max data).	Hypothesized that a smaller embedding space would force the shared layers to learn more universal orbital characteristics, improving generalization. Result: val_loss slightly higher than baseline (0.0139 vs 0.0125), but physical MSE remained excellent (4.3e-8). Discarded as it didn't improve the primary metric (val_loss).
+345b855	0.012569361	0.0	keep	minmax_baseline	Final Best Model (Min-Max Baseline)	Successfully addressed the scale problem using per-satellite min-max normalization. Established a highly accurate model that captures fine-grained orbital changes across LEO and HEO satellites. Final Physical MSE: 1.8e-7. val_loss: 0.0125.
+471df73	0.002529166	0.0	keep	exp18_sine_time	Add sinusoidal time encoding (2 freqs)	Hypothesized that capturing periodic temporal patterns with sine/cosine features would provide a richer representation of orbital changes. Result: 5x improvement in val_loss and 13x improvement in physical MSE (1.4e-8). This is the new strong baseline.
