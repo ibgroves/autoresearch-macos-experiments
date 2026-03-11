@@ -14,14 +14,29 @@ class SatelliteRegressor(nn.Module):
     def __init__(self, num_sats, emb_dim=16, hidden_dim=64, num_linear_layers=2, activation='relu'):
         super().__init__()
         self.emb = nn.Embedding(num_sats, emb_dim)
-        layers, in_dim = [], emb_dim + 1
+        # 1 (raw) + 2 frequencies * 2 (sin/cos) = 5
+        layers, in_dim = [], emb_dim + 5
         act = nn.SiLU() if activation == 'silu' else nn.ReLU()
         for _ in range(num_linear_layers - 1):
             layers.extend([nn.Linear(in_dim, hidden_dim), act]); in_dim = hidden_dim
         layers.append(nn.Linear(in_dim, 1))
         self.net = nn.Sequential(*layers)
+        
     def forward(self, x):
-        e = self.emb(x[:, 0].long()); combined = torch.cat([e, x[:, 1].unsqueeze(-1)], dim=-1)
+        name_ids = x[:, 0].long()
+        t = x[:, 1].unsqueeze(-1)
+        
+        # Sinusoidal encoding (matching train.py)
+        t_enc = torch.cat([
+            t,
+            torch.sin(1.0 * 2 * 3.14159 * t),
+            torch.cos(1.0 * 2 * 3.14159 * t),
+            torch.sin(2.0 * 2 * 3.14159 * t),
+            torch.cos(2.0 * 2 * 3.14159 * t),
+        ], dim=-1)
+        
+        e = self.emb(name_ids)
+        combined = torch.cat([e, t_enc], dim=-1)
         return self.net(combined).squeeze(-1)
 
 def get_semi_major_axis(n_rd): return (MU / ((n_rd * 2*np.pi / 86400)**2))**(1/3)

@@ -18,13 +18,13 @@ def verify_macos_env():
 verify_macos_env()
 
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=8, hidden_dim=32):
+    def __init__(self, num_sats, emb_dim=16, hidden_dim=80):
         super().__init__()
         # Embedding layer for categorical satellite names
         self.emb = nn.Embedding(num_sats, emb_dim)
-        # MLP takes emb_dim + 1 (for normalized date)
+        # MLP takes emb_dim + 5 (1 raw time + 2 frequencies * {sin, cos})
         self.net = nn.Sequential(
-            nn.Linear(emb_dim + 1, hidden_dim),
+            nn.Linear(emb_dim + 5, hidden_dim),
             nn.ReLU(),
             nn.Linear(hidden_dim, hidden_dim),
             nn.ReLU(),
@@ -34,10 +34,19 @@ class SatelliteRegressor(nn.Module):
     def forward(self, x):
         # x is [batch_size, 2] -> [name_id, norm_date]
         name_ids = x[:, 0].long()
-        norm_dates = x[:, 1].unsqueeze(-1)
+        t = x[:, 1].unsqueeze(-1)
+        
+        # Sinusoidal encoding to capture periodic temporal patterns
+        t_enc = torch.cat([
+            t,
+            torch.sin(1.0 * 2 * 3.14159 * t),
+            torch.cos(1.0 * 2 * 3.14159 * t),
+            torch.sin(2.0 * 2 * 3.14159 * t),
+            torch.cos(2.0 * 2 * 3.14159 * t),
+        ], dim=-1)
         
         e = self.emb(name_ids)
-        combined = torch.cat([e, norm_dates], dim=-1)
+        combined = torch.cat([e, t_enc], dim=-1)
         return self.net(combined).squeeze(-1)
 
 def fit():
@@ -58,7 +67,7 @@ def fit():
     num_sats = len(data['name_to_id'])
     
     # Model (parameters that the agent can optimize)
-    emb_dim = 8
+    emb_dim = 16
     hidden_dim = 80
     learning_rate = 1e-4
     
