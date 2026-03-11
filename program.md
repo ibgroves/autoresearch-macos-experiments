@@ -59,17 +59,19 @@ grep "^val_loss:" run.log
 
 When an experiment is done, log it to `results.tsv` (tab-separated, NOT comma-separated — commas break in descriptions).
 
-The TSV has a header row and 5 columns:
+The TSV has a header row and 7 columns:
 
 ```
-commit	val_loss	memory_gb	status	description
+commit	val_loss	memory_gb	status	plot_id	description	cot
 ```
 
 1. git commit hash (short, 7 chars)
-2. val_loss achieved (e.g. 1.234567) — use 0.000000 for crashes
-3. peak memory in GB, round to .1f (e.g. 12.3 — divide peak_vram_mb by 1024) — use 0.0 for crashes
+2. val_loss achieved (e.g. 1.234567)
+3. peak memory in GB, round to .1f
 4. status: `keep`, `discard`, or `crash`
-5. short text description of what this experiment tried
+5. plot_id: the ID used for visualization plots (e.g. `exp17_emb8`)
+6. short text description of what this experiment tried
+7. cot: full chain of thought reasoning for the experiment
 
 Example:
 
