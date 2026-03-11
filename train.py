@@ -58,7 +58,7 @@ def fit():
     num_sats = len(data['name_to_id'])
     
     # Model (parameters that the agent can optimize)
-    emb_dim = 16
+    emb_dim = 8
     hidden_dim = 80
     learning_rate = 1e-4
     
