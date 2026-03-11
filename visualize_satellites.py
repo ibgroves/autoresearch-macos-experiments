@@ -139,10 +139,10 @@ def visualize_with_id(exp_id):
             sorted_gts_plot = (np.array(sorted_gts_e) - data_pt.get('min_ecc', 0.0)) / data_pt.get('ecc_range', 1.0)
             y_label = "Norm Ecc"
         
-        ax_t.plot(sorted_dates, sorted_gts_plot, 'o-', color='lime', markersize=4, alpha=0.6, label='GT (Scale)')
-        ax_t.plot(sorted_dates, preds_norm, 'X-', color='red', markersize=6, alpha=0.9, label='Pred (Scale)')
+        ax_t.plot(sorted_dates, sorted_gts_e, 'o-', color='lime', markersize=4, alpha=0.6, label='GT (Physical)')
+        ax_t.plot(sorted_dates, preds_e, 'X-', color='red', markersize=6, alpha=0.9, label='Pred (Physical)')
         ax_t.set_title(sat_name); ax_t.tick_params(axis='x', rotation=45)
-        ax_t.set_ylabel(y_label)
+        ax_t.set_ylabel("Physical Eccentricity")
         
         plot_ellipse(ax_o, gts_a[-1], preds_e[-1], 'red', 0.8, 2, label='Pred')
         ax_o.set_title(sat_name); ax_o.set_aspect('equal')
