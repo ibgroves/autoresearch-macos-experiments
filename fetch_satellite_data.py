@@ -41,10 +41,10 @@ def fetch_data():
         norad_id = sat['NORAD_CAT_ID']
         sat_name = sat['SATNAME']
         
-        logging.info(f"Fetching 20 orbits for {sat_name} (NORAD {norad_id})")
+        logging.info(f"Fetching 40 orbits for {sat_name} (NORAD {norad_id})")
         
-        # Modify query to get 20 entries of GP history
-        url = f'https://www.space-track.org/basicspacedata/query/class/gp_history/NORAD_CAT_ID/{norad_id}/orderby/EPOCH%20desc/limit/20/format/json'
+        # Modify query to get 200 entries of GP history
+        url = f'https://www.space-track.org/basicspacedata/query/class/gp_history/NORAD_CAT_ID/{norad_id}/orderby/EPOCH%20desc/limit/200/format/json'
         
         try:
             response = fetcher.rate_limited_request('GET', url)

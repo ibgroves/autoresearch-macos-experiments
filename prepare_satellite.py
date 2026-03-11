@@ -28,20 +28,25 @@ def prepare_data():
 
     print(f"Found {len(names)} unique satellites.")
 
-    eccs = np.array([sample['ECCENTRICITY'] for sample in data])
-    # Log-transform to handle scale differences (use small epsilon if zero exists)
-    log_eccs = np.log(np.maximum(eccs, 1e-10))
-    mean_log_ecc = np.mean(log_eccs)
-    std_log_ecc = np.std(log_eccs)
-    if std_log_ecc == 0: std_log_ecc = 1.0
+    sat_stats = {}
+    for name in names:
+        eccs = np.array([sample['ECCENTRICITY'] for sample in data if sample['SATNAME'] == name])
+        log_eccs = np.log(np.maximum(eccs, 1e-10))
+        mean_log_ecc = np.mean(log_eccs)
+        std_log_ecc = np.std(log_eccs)
+        if std_log_ecc == 0: std_log_ecc = 1.0
+        sat_stats[name] = {'mean': mean_log_ecc, 'std': std_log_ecc}
 
     X, y = [], []
     for i, sample in enumerate(data):
-        name_id = name_to_id[sample['SATNAME']]
+        name = sample['SATNAME']
+        name_id = name_to_id[name]
         norm_date = (dates[i] - min_date) / date_range
         X.append([name_id, norm_date])
-        # Log-Standardize eccentricity
-        y.append((np.log(max(sample['ECCENTRICITY'], 1e-10)) - mean_log_ecc) / std_log_ecc)
+        # Log-Standardize eccentricity per satellite
+        mean = sat_stats[name]['mean']
+        std = sat_stats[name]['std']
+        y.append((np.log(max(sample['ECCENTRICITY'], 1e-10)) - mean) / std)
         
     X = torch.tensor(X, dtype=torch.float32)
     y = torch.tensor(y, dtype=torch.float32)
@@ -57,11 +62,10 @@ def prepare_data():
         'id_to_name': {v: k for k, v in name_to_id.items()},
         'min_date': min_date,
         'date_range': date_range,
-        'mean_log_ecc': mean_log_ecc,
-        'std_log_ecc': std_log_ecc
+        'sat_stats': sat_stats
     }, 'data/satellite_data.pt')
     
-    print(f"Saved {len(X_train)} training and {len(X_val)} samples. Mean Log Ecc: {mean_log_ecc:.6f}, Std: {std_log_ecc:.6f}")
+    print(f"Saved {len(X_train)} training and {len(X_val)} samples. Applied per-satellite scaling.")
 
 if __name__ == "__main__":
     prepare_data()
