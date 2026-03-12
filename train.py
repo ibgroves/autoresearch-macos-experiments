@@ -33,7 +33,7 @@ class ResidualBlock(nn.Module):
         return self.gelu(x + self.net(x))
 
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=32, hidden_dim=512):
+    def __init__(self, num_sats, emb_dim=32, hidden_dim=768):
         super().__init__()
         # Embedding layer for categorical satellite names
         self.emb = nn.Embedding(num_sats, emb_dim)
@@ -96,7 +96,7 @@ def fit():
     
     # Model (parameters that the agent can optimize)
     emb_dim = 32
-    hidden_dim = 512
+    hidden_dim = 768
     learning_rate = 1e-4
     
     model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim).to(device)
