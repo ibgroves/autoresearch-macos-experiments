@@ -1,27 +1,24 @@
-# Python-generated files
+# Python stuff
 __pycache__/
 *.py[oc]
-build/
-dist/
-wheels/
-*.egg-info
+.DS_Store
 
 # Virtual environments
 .venv
-worktrees/
-results/
-queue/
+uv.lock
 
-# Agent prompt files (generated per-session by launchers)
-CLAUDE.md
-AGENTS.md
+# Plots and artifacts (Exclude these for sharing)
+sats/plots/
+sats/anomalies/
+sats/progress_phases/
+sats/progress*.png
+sats/run.log
+sats/data/*.png
 
-# Experimental code/artifacts
-dev/
-results.tsv
-analysis.py
-login.py
-data/
-plots/
-run.log
-results.tsv
+# Keep core scripts and data
+!sats/data/*.pt
+!sats/data/*.json
+!pinns/data/*.npz
+
+# Secret login info
+sats/login.py

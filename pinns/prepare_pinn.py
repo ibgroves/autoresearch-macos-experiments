@@ -1,6 +1,10 @@
+import os
 import numpy as np
 
-def load_schnakenberg_data(filepath="data/schnakenberg_spatial.npz"):
+def load_schnakenberg_data(filepath=None):
+    if filepath is None:
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        filepath = os.path.join(script_dir, "data/schnakenberg_spatial.npz")
     # Load raw data
     data = np.load(filepath, allow_pickle=True)
     x = data['x']  # Shape: (101, 1)

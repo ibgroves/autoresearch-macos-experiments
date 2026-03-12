@@ -54,7 +54,8 @@ class SatelliteRegressor(nn.Module):
         return self.head(x)
 
 def visualize_with_id(exp_id):
-    data_path = 'data/satellite_data.pt'
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    data_path = os.path.join(script_dir, 'data/satellite_data.pt')
     if not os.path.exists(data_path):
         print(f"Error: {data_path} not found.")
         return
@@ -66,7 +67,7 @@ def visualize_with_id(exp_id):
     sat_stats = data['sat_stats']
     num_sats = len(id_to_name)
     
-    model_path = 'data/satellite_model.pt'
+    model_path = os.path.join(script_dir, 'data/satellite_model.pt')
     if not os.path.exists(model_path):
         print(f"Error: {model_path} not found.")
         return
@@ -84,7 +85,7 @@ def visualize_with_id(exp_id):
         
     X_val_cpu = X_val.cpu().numpy()
     
-    os.makedirs('plots', exist_ok=True)
+    os.makedirs(os.path.join(script_dir, 'plots'), exist_ok=True)
     plt.style.use('dark_background')
     
     for sat_id in range(num_sats):
@@ -132,7 +133,7 @@ def visualize_with_id(exp_id):
         axes[2].set_xlabel('Normalized Date')
         
         plt.tight_layout()
-        plt.savefig(f'plots/exp{exp_id}_{sat_name.replace(" ", "_")}.png')
+        plt.savefig(os.path.join(script_dir, f'plots/exp{exp_id}_{sat_name.replace(" ", "_")}.png'))
         plt.close()
 
     print(f"Plots saved with ID {exp_id}")

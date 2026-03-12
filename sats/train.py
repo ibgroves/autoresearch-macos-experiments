@@ -36,17 +36,13 @@ class ResidualBlock(nn.Module):
 class SatelliteRegressor(nn.Module):
     def __init__(self, num_sats, emb_dim=32, hidden_dim=512):
         super().__init__()
+        # Embedding layer for categorical satellite names
         self.emb = nn.Embedding(num_sats, emb_dim)
         
-        # Random Fourier Features (RFF)
-        # Sample 16 frequencies from N(0, 15^2)
-        torch.manual_seed(42)
-        B_init = torch.randn(1, 16) * 15.0
-        self.register_buffer("B", B_init)
+        # Initial projection to hidden_dim (emb_dim + 1 raw time + 8 frequencies * 2 {sin, cos} = emb_dim + 17)
+        self.proj = nn.Linear(emb_dim + 17, hidden_dim)
         
-        # emb_dim + 1 raw t + 16 freqs * 2 (sin/cos) = 32 + 1 + 32 = 65
-        self.proj = nn.Linear(emb_dim + 33, hidden_dim)
-        
+        # Stack of residual blocks (increased depth from 2 to 4)
         self.res_blocks = nn.Sequential(
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
@@ -54,15 +50,25 @@ class SatelliteRegressor(nn.Module):
             ResidualBlock(hidden_dim)
         )
         
+        # Output prediction head for ECC, MM, INC
         self.head = nn.Linear(hidden_dim, 3)
         
     def forward(self, x):
         name_ids = x[:, 0].long()
         t = x[:, 1].unsqueeze(-1)
         
-        # angles = t @ B * 2 * pi
-        angles = t @ self.B * 2 * np.pi
-        t_enc = torch.cat([t, torch.sin(angles), torch.cos(angles)], dim=-1)
+        # Multi-scale Fourier features: capturing orbital periodicities
+        t_enc = torch.cat([
+            t,
+            torch.sin(1.0 * 2 * np.pi * t), torch.cos(1.0 * 2 * np.pi * t),
+            torch.sin(2.0 * 2 * np.pi * t), torch.cos(2.0 * 2 * np.pi * t),
+            torch.sin(4.0 * 2 * np.pi * t), torch.cos(4.0 * 2 * np.pi * t),
+            torch.sin(8.0 * 2 * np.pi * t), torch.cos(8.0 * 2 * np.pi * t),
+            torch.sin(16.0 * 2 * np.pi * t), torch.cos(16.0 * 2 * np.pi * t),
+            torch.sin(32.0 * 2 * np.pi * t), torch.cos(32.0 * 2 * np.pi * t),
+            torch.sin(64.0 * 2 * np.pi * t), torch.cos(64.0 * 2 * np.pi * t),
+            torch.sin(128.0 * 2 * np.pi * t), torch.cos(128.0 * 2 * np.pi * t),
+        ], dim=-1)
         
         e = self.emb(name_ids)
         combined = torch.cat([e, t_enc], dim=-1)
@@ -74,11 +80,14 @@ class SatelliteRegressor(nn.Module):
 def fit():
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     
-    data_path = "data/satellite_data.pt"
+    # Load data
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    data_path = os.path.join(script_dir, "data/satellite_data.pt")
     if not os.path.exists(data_path):
-        print(f"Error: {data_path} not found.")
+        print(f"Error: {data_path} not found. Run prepare_satellite.py first.")
         return
         
+    # weights_only=False because the dict contains name mappings
     data = torch.load(data_path, weights_only=False) 
     X_train = data['X_train'].to(device)
     y_train = data['y_train'].to(device)
@@ -86,13 +95,17 @@ def fit():
     y_val = data['y_val'].to(device)
     num_sats = len(data['name_to_id'])
     
+    # Model (parameters that the agent can optimize)
     emb_dim = 32
     hidden_dim = 512
     learning_rate = 1e-4
     
     model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim).to(device)
     optimizer = optim.AdamW(model.parameters(), lr=learning_rate)
+    
+    # Calibrated scheduler: T_max = 18000 (roughly 5 mins on MPS)
     scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=18000, eta_min=1e-6)
+    
     criterion = nn.MSELoss()
     
     t_start = time.time()
@@ -104,6 +117,7 @@ def fit():
     while True:
         model.train()
         optimizer.zero_grad()
+        
         outputs = model(X_train)
         loss = criterion(outputs, y_train)
         loss.backward()
@@ -112,6 +126,7 @@ def fit():
         
         step += 1
         
+        # Periodic evaluation
         if step % 200 == 0:
             model.eval()
             with torch.no_grad():
@@ -122,14 +137,19 @@ def fit():
             total_time = time.time() - t_start
             print(f"step {step:05d} | Time {total_time:.1f}s | loss: {loss.item():.9f} | val_loss: {val_loss.item():.9f}", flush=True)
             
+            # Check time limit
             if total_time > TIME_BUDGET:
+                print(f"Time limit reached ({TIME_BUDGET}s). Stopping training.")
                 break
                 
-    torch.save(model.state_dict(), "data/satellite_model.pt")
-    print("---", flush=True)
-    print(f"val_loss:         {val_loss_final:.9f}", flush=True)
-    print(f"training_seconds: {time.time() - t_start:.1f}", flush=True)
-    print(f"num_steps:        {step}", flush=True)
+    # Save the model
+    model_path = os.path.join(script_dir, "data/satellite_model.pt")
+    torch.save(model.state_dict(), model_path)
+    
+    print("---")
+    print(f"val_loss:         {val_loss_final:.9f}")
+    print(f"training_seconds: {time.time() - t_start:.1f}")
+    print(f"num_steps:        {step}")
 
 if __name__ == "__main__":
     fit()

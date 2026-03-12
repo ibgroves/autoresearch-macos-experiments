@@ -9,6 +9,7 @@ from catalogue_search import SpaceTrackFetcher
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 def fetch_data():
+    script_dir = os.path.dirname(os.path.abspath(__file__))
     fetcher = SpaceTrackFetcher()
     
     # Target satellites (mix of low and high eccentricity for interesting regression)
@@ -69,8 +70,8 @@ def fetch_data():
             logging.error(f"Failed to fetch history for {sat_name}: {e}")
             
     # Save to data directory
-    os.makedirs('data', exist_ok=True)
-    output_file = 'data/satellite_orbits.json'
+    os.makedirs(os.path.join(script_dir, 'data'), exist_ok=True)
+    output_file = os.path.join(script_dir, 'data/satellite_orbits.json')
     with open(output_file, 'w') as f:
         json.dump(dataset, f, indent=2)
         

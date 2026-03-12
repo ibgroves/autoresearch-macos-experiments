@@ -6,7 +6,8 @@ from datetime import datetime
 from sklearn.model_selection import train_test_split
 
 def prepare_data():
-    input_file = 'data/satellite_orbits.json'
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    input_file = os.path.join(script_dir, 'data/satellite_orbits.json')
     if not os.path.exists(input_file):
         print(f"Error: {input_file} not found. Run fetch_satellite_data.py first.")
         return
@@ -63,7 +64,7 @@ def prepare_data():
         'min_date': min_date,
         'date_range': date_range,
         'sat_stats': sat_stats
-    }, 'data/satellite_data.pt')
+    }, os.path.join(script_dir, 'data/satellite_data.pt'))
     
     print(f"Saved {len(X_train)} training and {len(X_val)} samples. Applied per-satellite scaling.")
 

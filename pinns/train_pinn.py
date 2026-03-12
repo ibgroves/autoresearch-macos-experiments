@@ -115,7 +115,7 @@ def fit():
     device = torch.device(device_type)
 
     # Load data
-    x_data, u1_data, u2_data = load_schnakenberg_data("data/schnakenberg_spatial.npz")
+    x_data, u1_data, u2_data = load_schnakenberg_data()
     
     # Validation
     X_star, uv_star, X_u_train, uv_train = prepare_training_data(x_data, u1_data, u2_data, 101)
