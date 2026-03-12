@@ -23,14 +23,14 @@ class ResidualBlock(nn.Module):
         self.net = nn.Sequential(
             nn.Linear(dim, dim),
             nn.LayerNorm(dim),
-            nn.ReLU(),
+            nn.GELU(),
             nn.Linear(dim, dim),
             nn.LayerNorm(dim)
         )
-        self.relu = nn.ReLU()
+        self.gelu = nn.GELU()
 
     def forward(self, x):
-        return self.relu(x + self.net(x))
+        return self.gelu(x + self.net(x))
 
 class SatelliteRegressor(nn.Module):
     def __init__(self, num_sats, emb_dim=16, hidden_dim=512):
@@ -41,8 +41,10 @@ class SatelliteRegressor(nn.Module):
         # Initial projection to hidden_dim
         self.proj = nn.Linear(emb_dim + 13, hidden_dim)
         
-        # Stack of residual blocks
+        # Stack of residual blocks (increased depth from 2 to 4)
         self.res_blocks = nn.Sequential(
+            ResidualBlock(hidden_dim),
+            ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim)
         )
@@ -103,6 +105,10 @@ def fit():
     
     model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim).to(device)
     optimizer = optim.AdamW(model.parameters(), lr=learning_rate)
+    
+    # Estimate total steps based on baseline performance to set scheduler T_max
+    # Baseline did ~29k steps in 300s. We'll set T_max to 30000.
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=30000, eta_min=1e-6)
     criterion = nn.MSELoss()
     
     # Training Loop
@@ -119,6 +125,7 @@ def fit():
         loss = criterion(outputs, y_train)
         loss.backward()
         optimizer.step()
+        scheduler.step()
         
         step += 1
         
