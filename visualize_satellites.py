@@ -18,23 +18,22 @@ class ResidualBlock(nn.Module):
         self.net = nn.Sequential(
             nn.Linear(dim, dim),
             nn.LayerNorm(dim),
-            nn.SiLU(),
+            nn.GELU(),
             nn.Linear(dim, dim),
             nn.LayerNorm(dim)
         )
-        self.silu = nn.SiLU()
+        self.gelu = nn.GELU()
 
     def forward(self, x):
-        return self.silu(x + self.net(x))
+        return self.gelu(x + self.net(x))
 
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=64, hidden_dim=512):
+    def __init__(self, num_sats, emb_dim=48, hidden_dim=512):
         super().__init__()
         self.emb = nn.Embedding(num_sats, emb_dim)
-        self.proj = nn.Linear(emb_dim + 17, hidden_dim)
+        self.register_buffer("freqs", torch.tensor([1.5**i for i in range(15)]))
+        self.proj = nn.Linear(emb_dim + 31, hidden_dim)
         self.res_blocks = nn.Sequential(
-            ResidualBlock(hidden_dim),
-            ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
@@ -45,17 +44,8 @@ class SatelliteRegressor(nn.Module):
     def forward(self, x):
         name_ids = x[:, 0].long()
         t = x[:, 1].unsqueeze(-1)
-        t_enc = torch.cat([
-            t,
-            torch.sin(1.0 * 2 * 3.14159 * t), torch.cos(1.0 * 2 * 3.14159 * t),
-            torch.sin(2.0 * 2 * 3.14159 * t), torch.cos(2.0 * 2 * 3.14159 * t),
-            torch.sin(4.0 * 2 * 3.14159 * t), torch.cos(4.0 * 2 * 3.14159 * t),
-            torch.sin(8.0 * 2 * 3.14159 * t), torch.cos(8.0 * 2 * 3.14159 * t),
-            torch.sin(16.0 * 2 * 3.14159 * t), torch.cos(16.0 * 2 * 3.14159 * t),
-            torch.sin(32.0 * 2 * 3.14159 * t), torch.cos(32.0 * 2 * 3.14159 * t),
-            torch.sin(64.0 * 2 * 3.14159 * t), torch.cos(64.0 * 2 * 3.14159 * t),
-            torch.sin(128.0 * 2 * 3.14159 * t), torch.cos(128.0 * 2 * 3.14159 * t),
-        ], dim=-1)
+        angles = t * self.freqs * 2 * np.pi
+        t_enc = torch.cat([t, torch.sin(angles), torch.cos(angles)], dim=-1)
         e = self.emb(name_ids)
         x = self.proj(torch.cat([e, t_enc], dim=-1))
         x = self.res_blocks(x)
@@ -112,16 +102,12 @@ def visualize_with_id(exp_id):
         sat_actuals_phys = []
         
         for p, a in zip(sat_preds, sat_actuals):
-            # [ECC, MM, INC]
             p_ecc = p[0] * stats['ecc']['range'] + stats['ecc']['min']
             a_ecc = a[0] * stats['ecc']['range'] + stats['ecc']['min']
-            
             p_mm = p[1] * stats['mm']['range'] + stats['mm']['min']
             a_mm = a[1] * stats['mm']['range'] + stats['mm']['min']
-            
             p_inc = p[2] * stats['inc']['range'] + stats['inc']['min']
             a_inc = a[2] * stats['inc']['range'] + stats['inc']['min']
-            
             sat_preds_phys.append([p_ecc, p_mm, p_inc])
             sat_actuals_phys.append([a_ecc, a_mm, a_inc])
             

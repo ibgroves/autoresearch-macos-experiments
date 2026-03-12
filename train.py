@@ -4,6 +4,7 @@ import time
 import torch
 import torch.nn as nn
 import torch.optim as optim
+import numpy as np
 
 # Time budget strictly as required by the autoresearch platform
 TIME_BUDGET = 300
@@ -23,54 +24,44 @@ class ResidualBlock(nn.Module):
         self.net = nn.Sequential(
             nn.Linear(dim, dim),
             nn.LayerNorm(dim),
-            nn.SiLU(),
+            nn.GELU(),
             nn.Linear(dim, dim),
             nn.LayerNorm(dim)
         )
-        self.silu = nn.SiLU()
+        self.gelu = nn.GELU()
 
     def forward(self, x):
-        return self.silu(x + self.net(x))
+        return self.gelu(x + self.net(x))
 
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=64, hidden_dim=512):
+    def __init__(self, num_sats, emb_dim=48, hidden_dim=512):
         super().__init__()
-        # Embedding layer for categorical satellite names
         self.emb = nn.Embedding(num_sats, emb_dim)
         
-        # Initial projection to hidden_dim (emb_dim + 1 raw time + 8 frequencies * 2 {sin, cos} = emb_dim + 17)
-        self.proj = nn.Linear(emb_dim + 17, hidden_dim)
+        # Fourier frequencies: 1.5x multiplier up to ~300. 
+        # 1, 1.5, 2.25, 3.375, 5.06, 7.59, 11.39, 17.08, 25.6, 38.4, 57.6, 86.4, 129.7, 194.5, 291.9 (15 freqs)
+        self.register_buffer("freqs", torch.tensor([1.5**i for i in range(15)]))
         
-        # Stack of residual blocks (increased depth to 6)
+        # emb_dim + 1 raw t + 15 freqs * 2 (sin/cos) = 48 + 1 + 30 = 79
+        self.proj = nn.Linear(emb_dim + 31, hidden_dim)
+        
         self.res_blocks = nn.Sequential(
-            ResidualBlock(hidden_dim),
-            ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim)
         )
         
-        # Final prediction layer
         self.head = nn.Linear(hidden_dim, 3)
         
     def forward(self, x):
-        # x is [batch_size, 2] -> [name_id, norm_date]
         name_ids = x[:, 0].long()
         t = x[:, 1].unsqueeze(-1)
         
-        # Expanded Sinusoidal encoding (Fourier Features) up to 128 cycles
-        t_enc = torch.cat([
-            t,
-            torch.sin(1.0 * 2 * 3.14159 * t), torch.cos(1.0 * 2 * 3.14159 * t),
-            torch.sin(2.0 * 2 * 3.14159 * t), torch.cos(2.0 * 2 * 3.14159 * t),
-            torch.sin(4.0 * 2 * 3.14159 * t), torch.cos(4.0 * 2 * 3.14159 * t),
-            torch.sin(8.0 * 2 * 3.14159 * t), torch.cos(8.0 * 2 * 3.14159 * t),
-            torch.sin(16.0 * 2 * 3.14159 * t), torch.cos(16.0 * 2 * 3.14159 * t),
-            torch.sin(32.0 * 2 * 3.14159 * t), torch.cos(32.0 * 2 * 3.14159 * t),
-            torch.sin(64.0 * 2 * 3.14159 * t), torch.cos(64.0 * 2 * 3.14159 * t),
-            torch.sin(128.0 * 2 * 3.14159 * t), torch.cos(128.0 * 2 * 3.14159 * t),
-        ], dim=-1)
+        # Vectorized Fourier Features
+        # t is [B, 1], freqs is [15]
+        angles = t * self.freqs * 2 * np.pi
+        t_enc = torch.cat([t, torch.sin(angles), torch.cos(angles)], dim=-1)
         
         e = self.emb(name_ids)
         combined = torch.cat([e, t_enc], dim=-1)
@@ -82,13 +73,11 @@ class SatelliteRegressor(nn.Module):
 def fit():
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     
-    # Load data
     data_path = "data/satellite_data.pt"
     if not os.path.exists(data_path):
-        print(f"Error: {data_path} not found. Run prepare_satellite.py first.")
+        print(f"Error: {data_path} not found.")
         return
         
-    # weights_only=False because the dict contains name mappings
     data = torch.load(data_path, weights_only=False) 
     X_train = data['X_train'].to(device)
     y_train = data['y_train'].to(device)
@@ -96,19 +85,15 @@ def fit():
     y_val = data['y_val'].to(device)
     num_sats = len(data['name_to_id'])
     
-    # Model (parameters that the agent can optimize)
-    emb_dim = 64
+    emb_dim = 48
     hidden_dim = 512
     learning_rate = 1e-4
     
     model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim).to(device)
     optimizer = optim.AdamW(model.parameters(), lr=learning_rate)
-    
-    # Calibrated T_max based on actual step budget observed in Exp 25 (~18k steps)
     scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=18000, eta_min=1e-6)
     criterion = nn.MSELoss()
     
-    # Training Loop
     t_start = time.time()
     step = 0
     val_loss_final = float('inf')
@@ -126,7 +111,6 @@ def fit():
         
         step += 1
         
-        # Periodic evaluation
         if step % 200 == 0:
             model.eval()
             with torch.no_grad():
@@ -140,10 +124,7 @@ def fit():
             if total_time > TIME_BUDGET:
                 break
                 
-    # Save model weights
     torch.save(model.state_dict(), "data/satellite_model.pt")
-    print(f"Model saved to data/satellite_model.pt", flush=True)
-                
     print("---", flush=True)
     print(f"val_loss:         {val_loss_final:.9f}", flush=True)
     print(f"training_seconds: {time.time() - t_start:.1f}", flush=True)
