@@ -33,13 +33,13 @@ class ResidualBlock(nn.Module):
         return self.gelu(x + self.net(x))
 
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=16, hidden_dim=512):
+    def __init__(self, num_sats, emb_dim=32, hidden_dim=512):
         super().__init__()
         # Embedding layer for categorical satellite names
         self.emb = nn.Embedding(num_sats, emb_dim)
         
-        # Initial projection to hidden_dim
-        self.proj = nn.Linear(emb_dim + 13, hidden_dim)
+        # Initial projection to hidden_dim (emb_dim + 1 raw time + 8 frequencies * 2 {sin, cos} = emb_dim + 17)
+        self.proj = nn.Linear(emb_dim + 17, hidden_dim)
         
         # Stack of residual blocks (increased depth from 2 to 4)
         self.res_blocks = nn.Sequential(
@@ -57,21 +57,17 @@ class SatelliteRegressor(nn.Module):
         name_ids = x[:, 0].long()
         t = x[:, 1].unsqueeze(-1)
         
-        # Sinusoidal encoding (Fourier Features)
+        # Expanded Sinusoidal encoding (Fourier Features) up to 128 cycles
         t_enc = torch.cat([
             t,
-            torch.sin(1.0 * 2 * 3.14159 * t),
-            torch.cos(1.0 * 2 * 3.14159 * t),
-            torch.sin(2.0 * 2 * 3.14159 * t),
-            torch.cos(2.0 * 2 * 3.14159 * t),
-            torch.sin(4.0 * 2 * 3.14159 * t),
-            torch.cos(4.0 * 2 * 3.14159 * t),
-            torch.sin(8.0 * 2 * 3.14159 * t),
-            torch.cos(8.0 * 2 * 3.14159 * t),
-            torch.sin(16.0 * 2 * 3.14159 * t),
-            torch.cos(16.0 * 2 * 3.14159 * t),
-            torch.sin(32.0 * 2 * 3.14159 * t),
-            torch.cos(32.0 * 2 * 3.14159 * t),
+            torch.sin(1.0 * 2 * 3.14159 * t), torch.cos(1.0 * 2 * 3.14159 * t),
+            torch.sin(2.0 * 2 * 3.14159 * t), torch.cos(2.0 * 2 * 3.14159 * t),
+            torch.sin(4.0 * 2 * 3.14159 * t), torch.cos(4.0 * 2 * 3.14159 * t),
+            torch.sin(8.0 * 2 * 3.14159 * t), torch.cos(8.0 * 2 * 3.14159 * t),
+            torch.sin(16.0 * 2 * 3.14159 * t), torch.cos(16.0 * 2 * 3.14159 * t),
+            torch.sin(32.0 * 2 * 3.14159 * t), torch.cos(32.0 * 2 * 3.14159 * t),
+            torch.sin(64.0 * 2 * 3.14159 * t), torch.cos(64.0 * 2 * 3.14159 * t),
+            torch.sin(128.0 * 2 * 3.14159 * t), torch.cos(128.0 * 2 * 3.14159 * t),
         ], dim=-1)
         
         e = self.emb(name_ids)
@@ -99,16 +95,15 @@ def fit():
     num_sats = len(data['name_to_id'])
     
     # Model (parameters that the agent can optimize)
-    emb_dim = 16
+    emb_dim = 32
     hidden_dim = 512
     learning_rate = 1e-4
     
     model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim).to(device)
     optimizer = optim.AdamW(model.parameters(), lr=learning_rate)
     
-    # Estimate total steps based on baseline performance to set scheduler T_max
-    # Baseline did ~29k steps in 300s. We'll set T_max to 30000.
-    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=30000, eta_min=1e-6)
+    # Calibrated T_max based on actual step budget observed in Exp 25 (~18k steps)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=18000, eta_min=1e-6)
     criterion = nn.MSELoss()
     
     # Training Loop
