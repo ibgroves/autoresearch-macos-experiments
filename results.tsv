@@ -56,3 +56,4 @@ a6b183a	0.001644067	0.0	keep	exp23_multi_baseline	Multi-variable Baseline (ECC, 
 85147c5	0.001202	0.0	keep	exp24_residual_norm	Residual Blocks with LayerNorm	Hypothesized that residual skip connections and LayerNorm would improve optimization stability for the multi-variable task. Result: 27% improvement in val_loss over multi-baseline.
 e85794d	0.001049	0.0	keep	exp25_depth_sched	4 ResBlocks + GELU + CosineAnnealingLR	Increased depth to 4 blocks and added a cosine schedule to refine convergence. Result: 12.7% improvement in val_loss.
 0934153	0.000735	0.0	keep	exp26_fourier_calib	Fourier (up to 128) + Calibrated scheduler	Expanded temporal features and calibrated T_max to actual step budget. Result: 30% improvement in val_loss.
+94b2b30	0.001067	0.0	discard	exp28_adamw_tune	LR=2e-4, WD=0.01, eta_min=1e-7	Higher learning rate and weight decay didn't improve over Exp 26. Discarding.
