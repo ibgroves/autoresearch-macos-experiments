@@ -10,38 +10,56 @@ from datetime import datetime
 MU = 3.986004418e14
 R_EARTH = 6378137.0
 
+class GELU(nn.Module):
+    def forward(self, x):
+        return x * torch.sigmoid(1.702 * x)
+
+class ResidualBlock(nn.Module):
+    def __init__(self, dim):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(dim, dim),
+            nn.LayerNorm(dim),
+            nn.GELU(),
+            nn.Linear(dim, dim),
+            nn.LayerNorm(dim)
+        )
+        self.gelu = nn.GELU()
+
+    def forward(self, x):
+        return self.gelu(x + self.net(x))
+
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=16, hidden_dim=64, num_linear_layers=2, activation='relu'):
+    def __init__(self, num_sats, emb_dim=32, hidden_dim=512):
         super().__init__()
         self.emb = nn.Embedding(num_sats, emb_dim)
-        # 1 (raw) + 4 frequencies * 2 (sin/cos) = 9
-        layers, in_dim = [], emb_dim + 9
-        act = nn.SiLU() if activation == 'silu' else nn.ReLU()
-        for _ in range(num_linear_layers - 1):
-            layers.extend([nn.Linear(in_dim, hidden_dim), act]); in_dim = hidden_dim
-        layers.append(nn.Linear(in_dim, 1))
-        self.net = nn.Sequential(*layers)
+        self.proj = nn.Linear(emb_dim + 17, hidden_dim)
+        self.res_blocks = nn.Sequential(
+            ResidualBlock(hidden_dim),
+            ResidualBlock(hidden_dim),
+            ResidualBlock(hidden_dim),
+            ResidualBlock(hidden_dim)
+        )
+        self.head = nn.Linear(hidden_dim, 3)
         
     def forward(self, x):
         name_ids = x[:, 0].long()
         t = x[:, 1].unsqueeze(-1)
-        
-        # Sinusoidal encoding (Fourier Features)
         t_enc = torch.cat([
             t,
-            torch.sin(1.0 * 2 * 3.14159 * t),
-            torch.cos(1.0 * 2 * 3.14159 * t),
-            torch.sin(2.0 * 2 * 3.14159 * t),
-            torch.cos(2.0 * 2 * 3.14159 * t),
-            torch.sin(4.0 * 2 * 3.14159 * t),
-            torch.cos(4.0 * 2 * 3.14159 * t),
-            torch.sin(8.0 * 2 * 3.14159 * t),
-            torch.cos(8.0 * 2 * 3.14159 * t),
+            torch.sin(1.0 * 2 * 3.14159 * t), torch.cos(1.0 * 2 * 3.14159 * t),
+            torch.sin(2.0 * 2 * 3.14159 * t), torch.cos(2.0 * 2 * 3.14159 * t),
+            torch.sin(4.0 * 2 * 3.14159 * t), torch.cos(4.0 * 2 * 3.14159 * t),
+            torch.sin(8.0 * 2 * 3.14159 * t), torch.cos(8.0 * 2 * 3.14159 * t),
+            torch.sin(16.0 * 2 * 3.14159 * t), torch.cos(16.0 * 2 * 3.14159 * t),
+            torch.sin(32.0 * 2 * 3.14159 * t), torch.cos(32.0 * 2 * 3.14159 * t),
+            torch.sin(64.0 * 2 * 3.14159 * t), torch.cos(64.0 * 2 * 3.14159 * t),
+            torch.sin(128.0 * 2 * 3.14159 * t), torch.cos(128.0 * 2 * 3.14159 * t),
         ], dim=-1)
-        
         e = self.emb(name_ids)
-        combined = torch.cat([e, t_enc], dim=-1)
-        return self.net(combined).squeeze(-1)
+        x = self.proj(torch.cat([e, t_enc], dim=-1))
+        x = self.res_blocks(x)
+        return self.head(x)
 
 def get_semi_major_axis(n_rd): return (MU / ((n_rd * 2*np.pi / 86400)**2))**(1/3)
 def plot_ellipse(ax, a, e, c, al, lw, label=""):
