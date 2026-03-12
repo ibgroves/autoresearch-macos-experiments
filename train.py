@@ -97,13 +97,13 @@ def fit():
     # Model (parameters that the agent can optimize)
     emb_dim = 32
     hidden_dim = 512
-    learning_rate = 1e-4
+    learning_rate = 2e-4
     
     model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim).to(device)
-    optimizer = optim.AdamW(model.parameters(), lr=learning_rate)
+    optimizer = optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=0.01)
     
     # Calibrated T_max based on actual step budget observed in Exp 25 (~18k steps)
-    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=18000, eta_min=1e-6)
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=18000, eta_min=1e-7)
     criterion = nn.MSELoss()
     
     # Training Loop
