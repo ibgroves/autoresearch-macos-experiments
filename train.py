@@ -17,21 +17,38 @@ def verify_macos_env():
 
 verify_macos_env()
 
+class ResidualBlock(nn.Module):
+    def __init__(self, dim):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(dim, dim),
+            nn.LayerNorm(dim),
+            nn.ReLU(),
+            nn.Linear(dim, dim),
+            nn.LayerNorm(dim)
+        )
+        self.relu = nn.ReLU()
+
+    def forward(self, x):
+        return self.relu(x + self.net(x))
+
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=16, hidden_dim=80):
+    def __init__(self, num_sats, emb_dim=16, hidden_dim=512):
         super().__init__()
         # Embedding layer for categorical satellite names
         self.emb = nn.Embedding(num_sats, emb_dim)
-        # MLP takes emb_dim + 9 (1 raw time + 4 frequencies * {sin, cos})
-        self.net = nn.Sequential(
-            nn.Linear(emb_dim + 9, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.ReLU(),
-            nn.Linear(hidden_dim, 1)
+        
+        # Initial projection to hidden_dim
+        self.proj = nn.Linear(emb_dim + 13, hidden_dim)
+        
+        # Stack of residual blocks
+        self.res_blocks = nn.Sequential(
+            ResidualBlock(hidden_dim),
+            ResidualBlock(hidden_dim)
         )
+        
+        # Final prediction layer
+        self.head = nn.Linear(hidden_dim, 3)
         
     def forward(self, x):
         # x is [batch_size, 2] -> [name_id, norm_date]
@@ -49,11 +66,18 @@ class SatelliteRegressor(nn.Module):
             torch.cos(4.0 * 2 * 3.14159 * t),
             torch.sin(8.0 * 2 * 3.14159 * t),
             torch.cos(8.0 * 2 * 3.14159 * t),
+            torch.sin(16.0 * 2 * 3.14159 * t),
+            torch.cos(16.0 * 2 * 3.14159 * t),
+            torch.sin(32.0 * 2 * 3.14159 * t),
+            torch.cos(32.0 * 2 * 3.14159 * t),
         ], dim=-1)
         
         e = self.emb(name_ids)
         combined = torch.cat([e, t_enc], dim=-1)
-        return self.net(combined).squeeze(-1)
+        
+        x = self.proj(combined)
+        x = self.res_blocks(x)
+        return self.head(x)
 
 def fit():
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
@@ -74,7 +98,7 @@ def fit():
     
     # Model (parameters that the agent can optimize)
     emb_dim = 16
-    hidden_dim = 128
+    hidden_dim = 512
     learning_rate = 1e-4
     
     model = SatelliteRegressor(num_sats, emb_dim=emb_dim, hidden_dim=hidden_dim).to(device)
