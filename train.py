@@ -23,17 +23,17 @@ class ResidualBlock(nn.Module):
         self.net = nn.Sequential(
             nn.Linear(dim, dim),
             nn.LayerNorm(dim),
-            nn.GELU(),
+            nn.SiLU(),
             nn.Linear(dim, dim),
             nn.LayerNorm(dim)
         )
-        self.gelu = nn.GELU()
+        self.silu = nn.SiLU()
 
     def forward(self, x):
-        return self.gelu(x + self.net(x))
+        return self.silu(x + self.net(x))
 
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=32, hidden_dim=512):
+    def __init__(self, num_sats, emb_dim=64, hidden_dim=512):
         super().__init__()
         # Embedding layer for categorical satellite names
         self.emb = nn.Embedding(num_sats, emb_dim)
@@ -41,8 +41,10 @@ class SatelliteRegressor(nn.Module):
         # Initial projection to hidden_dim (emb_dim + 1 raw time + 8 frequencies * 2 {sin, cos} = emb_dim + 17)
         self.proj = nn.Linear(emb_dim + 17, hidden_dim)
         
-        # Stack of residual blocks (increased depth from 2 to 4)
+        # Stack of residual blocks (increased depth to 6)
         self.res_blocks = nn.Sequential(
+            ResidualBlock(hidden_dim),
+            ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
@@ -95,7 +97,7 @@ def fit():
     num_sats = len(data['name_to_id'])
     
     # Model (parameters that the agent can optimize)
-    emb_dim = 32
+    emb_dim = 64
     hidden_dim = 512
     learning_rate = 1e-4
     

@@ -18,21 +18,23 @@ class ResidualBlock(nn.Module):
         self.net = nn.Sequential(
             nn.Linear(dim, dim),
             nn.LayerNorm(dim),
-            nn.GELU(),
+            nn.SiLU(),
             nn.Linear(dim, dim),
             nn.LayerNorm(dim)
         )
-        self.gelu = nn.GELU()
+        self.silu = nn.SiLU()
 
     def forward(self, x):
-        return self.gelu(x + self.net(x))
+        return self.silu(x + self.net(x))
 
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=32, hidden_dim=512):
+    def __init__(self, num_sats, emb_dim=64, hidden_dim=512):
         super().__init__()
         self.emb = nn.Embedding(num_sats, emb_dim)
         self.proj = nn.Linear(emb_dim + 17, hidden_dim)
         self.res_blocks = nn.Sequential(
+            ResidualBlock(hidden_dim),
+            ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
