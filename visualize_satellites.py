@@ -28,11 +28,13 @@ class ResidualBlock(nn.Module):
         return self.gelu(x + self.net(x))
 
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=48, hidden_dim=512):
+    def __init__(self, num_sats, emb_dim=32, hidden_dim=512):
         super().__init__()
         self.emb = nn.Embedding(num_sats, emb_dim)
-        self.register_buffer("freqs", torch.tensor([1.5**i for i in range(15)]))
-        self.proj = nn.Linear(emb_dim + 31, hidden_dim)
+        torch.manual_seed(42)
+        B_init = torch.randn(1, 16) * 15.0
+        self.register_buffer("B", B_init)
+        self.proj = nn.Linear(emb_dim + 33, hidden_dim)
         self.res_blocks = nn.Sequential(
             ResidualBlock(hidden_dim),
             ResidualBlock(hidden_dim),
@@ -44,7 +46,7 @@ class SatelliteRegressor(nn.Module):
     def forward(self, x):
         name_ids = x[:, 0].long()
         t = x[:, 1].unsqueeze(-1)
-        angles = t * self.freqs * 2 * np.pi
+        angles = t @ self.B * 2 * np.pi
         t_enc = torch.cat([t, torch.sin(angles), torch.cos(angles)], dim=-1)
         e = self.emb(name_ids)
         x = self.proj(torch.cat([e, t_enc], dim=-1))

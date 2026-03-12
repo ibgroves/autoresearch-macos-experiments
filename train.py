@@ -34,16 +34,18 @@ class ResidualBlock(nn.Module):
         return self.gelu(x + self.net(x))
 
 class SatelliteRegressor(nn.Module):
-    def __init__(self, num_sats, emb_dim=48, hidden_dim=512):
+    def __init__(self, num_sats, emb_dim=32, hidden_dim=512):
         super().__init__()
         self.emb = nn.Embedding(num_sats, emb_dim)
         
-        # Fourier frequencies: 1.5x multiplier up to ~300. 
-        # 1, 1.5, 2.25, 3.375, 5.06, 7.59, 11.39, 17.08, 25.6, 38.4, 57.6, 86.4, 129.7, 194.5, 291.9 (15 freqs)
-        self.register_buffer("freqs", torch.tensor([1.5**i for i in range(15)]))
+        # Random Fourier Features (RFF)
+        # Sample 16 frequencies from N(0, 15^2)
+        torch.manual_seed(42)
+        B_init = torch.randn(1, 16) * 15.0
+        self.register_buffer("B", B_init)
         
-        # emb_dim + 1 raw t + 15 freqs * 2 (sin/cos) = 48 + 1 + 30 = 79
-        self.proj = nn.Linear(emb_dim + 31, hidden_dim)
+        # emb_dim + 1 raw t + 16 freqs * 2 (sin/cos) = 32 + 1 + 32 = 65
+        self.proj = nn.Linear(emb_dim + 33, hidden_dim)
         
         self.res_blocks = nn.Sequential(
             ResidualBlock(hidden_dim),
@@ -58,9 +60,8 @@ class SatelliteRegressor(nn.Module):
         name_ids = x[:, 0].long()
         t = x[:, 1].unsqueeze(-1)
         
-        # Vectorized Fourier Features
-        # t is [B, 1], freqs is [15]
-        angles = t * self.freqs * 2 * np.pi
+        # angles = t @ B * 2 * pi
+        angles = t @ self.B * 2 * np.pi
         t_enc = torch.cat([t, torch.sin(angles), torch.cos(angles)], dim=-1)
         
         e = self.emb(name_ids)
@@ -85,7 +86,7 @@ def fit():
     y_val = data['y_val'].to(device)
     num_sats = len(data['name_to_id'])
     
-    emb_dim = 48
+    emb_dim = 32
     hidden_dim = 512
     learning_rate = 1e-4
     
